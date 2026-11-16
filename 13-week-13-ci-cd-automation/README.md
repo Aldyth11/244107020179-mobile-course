@@ -1,70 +1,44 @@
-# Week 13 - CI/CD dan Otomatisasi (Continuous Integration & Delivery)
+# Week 13 - CI/CD dan Otomatisasi
 
 **Nama:** M. Aldyth Rafiansyah Fauzi \
 **NIM:** 244107020179 \
-**Kelas:** TI - 3G \
-**Mata Kuliah:** Pemrograman Mobile \
-**Proyek Acuan:** Testing Lab (`12-week-12-testing-quality-assurance` dimigrasikan ke `13-week-13-ci-cd-automation`)
-
----
+**Kelas:** TI - 3G
 
 ## Tujuan Pembelajaran
 
-Setelah menyelesaikan codelab dan tugas praktikum ini, mahasiswa mampu:
+Setelah menyelesaikan codelab ini, mahasiswa mampu:
 
-1. **Menjelaskan alur CI/CD dari commit hingga artefak aplikasi**: Memahami siklus integrasi otomatis mulai dari dorongan kode (*push*), penyiapan runner, instalasi dependensi, verifikasi kualitas kode, hingga kompilasi rilis.
-2. **Membuat workflow untuk format, analisis, test, dan build Android**: Menyusun konfigurasi YAML deklaratif GitHub Actions yang menjalankan `dart format`, `flutter analyze --fatal-infos`, `flutter test --coverage`, `flutter build apk`, dan `flutter build appbundle`.
-3. **Menyimpan APK/AAB sebagai artefak yang dapat ditinjau**: Memanfaatkan GitHub Actions Artifacts (`actions/upload-artifact@v4`) untuk mengarsipkan biner instalasi internal (APK) dan distribusi produksi (AAB) dengan batas retensi aman.
-4. **Menggunakan versioning dan memahami batasan penyimpanan secret**: Menerapkan konvensi *Semantic Versioning* pada `pubspec.yaml`, merilis tag Git, dan mematuhi prinsip *least-privilege* serta pemisahan kredensial rahasia (*GitHub Secrets*).
+- menjelaskan alur CI/CD dari commit hingga artefak aplikasi;
+- membuat workflow untuk format, analisis, test, dan build Android;
+- menyimpan APK/AAB sebagai artefak yang dapat ditinjau;
+- menggunakan versioning dan memahami batasan penyimpanan secret.
 
----
+## Konsep Singkat
 
-## Konsep Singkat CI/CD
+Pemeriksaan manual yang berulang mudah terlewat dan sulit direproduksi di lintas mesin pengembang. Pada codelab ini disiapkan pipeline **Continuous Integration (CI)** dan **Continuous Delivery / Deployment (CD)** menggunakan **GitHub Actions** untuk menjalankan pemeriksaan gaya kode, analisis statis, pengujian unit dan widget, serta kompilasi paket aplikasi secara konsisten dan otomatis.
 
-Pemeriksaan manual yang dilakukan berulang kali sangat rentan terhadap kelalaian manusia (*human error*) dan sulit direproduksi secara konsisten di lintas mesin pengembang. 
+1. **Continuous Integration (CI):** Menjalankan pemeriksaan otomatis saat pengembang mengajukan perubahan (*pull request*) atau mendorong kode (*push*) ke branch utama. Kode diuji melalui linter, pemeriksa format, dan test suite sehingga kegagalan fungsional atau regresi segera terdeteksi sebelum perubahan digabungkan (*fail-fast*).
+2. **Continuous Delivery (CD):** Mengotomatiskan penyiapan artefak rilis aplikasi setelah seluruh pemeriksaan kualitas lulus. Aplikasi dikompilasi ke dalam format biner rilis (*release binaries*), diarsipkan, dan disediakan untuk ditinjau oleh tim QA atau diteruskan ke alur rilis Google Play Store.
 
-- **Continuous Integration (CI):** Praktik penggabungan kode secara berkala ke branch utama yang secara otomatis memicu serangkaian gerbang pengujian kualitas (*quality gates*). Setiap perubahan divalidasi melalui linter, pemeriksa format, dan test suite otomatis sehingga regresi atau galat sintaksis dapat terdeteksi sebelum kode digabungkan (*merged*).
-- **Continuous Delivery / Deployment (CD):** Otomatisasi tahapan lanjutan setelah pengujian lulus, yaitu memaketkan aplikasi ke dalam bentuk biner rilis (*release binaries*), menandatangani aplikasi (*code signing*), dan menyediakannya sebagai artefak siap uji atau langsung merilisnya ke portal distribusi seperti Google Play Store.
-
-### Alur Kerja Standar Pipeline Flutter
-
-```text
-[ Developer Push / PR ]
-         │
-         ▼
-[ GitHub Actions Runner: ubuntu-latest ]
-         │
-         ├─► 1. actions/checkout@v4 (Ambil source code)
-         ├─► 2. subosito/flutter-action@v2 (Siapkan Flutter SDK stable)
-         ├─► 3. flutter pub get (Unduh dependensi)
-         ├─► 4. dart format --output=none --set-exit-if-changed . (Validasi gaya kode)
-         ├─► 5. flutter analyze --fatal-infos (Analisis statis ketat)
-         ├─► 6. flutter test --coverage (Eksekusi 51 pengujian unit & widget)
-         ├─► 7. flutter build apk --release (Kompilasi biner APK internal)
-         ├─► 8. flutter build appbundle --release (Kompilasi biner AAB produksi)
-         └─► 9. actions/upload-artifact@v4 (Unggah & simpan artefak 7 hari)
-```
-
----
+Prinsip utama pipeline yang andal adalah **deterministik dan minim hak akses (*least privilege*)**: workflow hanya diberi izin baca (`contents: read`) tanpa izin tulis yang tidak perlu, rahasia sensitif (*secrets*) diisolasi di luar repositori, dan proses build ganda yang usang otomatis dibatalkan menggunakan *concurrency control*.
 
 ## Praktikum 1: Memahami CI/CD dan Alur Kerja
 
-Pada tahap ini diidentifikasi kebutuhan dasar pipeline otomatisasi untuk proyek Flutter:
+Pada praktikum ini dirancang alur kerja otomatisasi proyek Flutter yang menghubungkan setiap tahap dari commit hingga artefak aplikasi:
 
-1. **Trigger Event:**
-   - `push`: Memverifikasi stabilitas branch utama (`main`) setiap kali ada commit baru yang masuk.
-   - `pull_request`: Menjalankan seluruh pengujian kualitas terhadap kode yang diajukan sebelum reviewer menyetujui proses merge.
-   - `workflow_dispatch`: Memungkinkan pengujian atau pemicuan manual langsung dari antarmuka web GitHub Actions tanpa harus membuat commit baru.
-2. **Hak Akses Minimum (Least Privilege Permissions):**
-   - Menetapkan deklarasi `permissions: contents: read` di tingkat workflow. Job CI hanya membutuhkan akses baca terhadap repositori kode untuk membangun aplikasi dan mengunggah artefak. Tidak diberikan izin tulis (*write*) untuk memitigasi risiko keamanan dari script pihak ketiga.
-3. **Manajemen Konkurensi (Concurrency Control):**
-   - Menggunakan konfigurasi `concurrency: group: ${{ github.workflow }}-${{ github.ref }}` dengan `cancel-in-progress: true`. Jika pengembang mengirimkan commit baru secara beruntun pada branch yang sama, proses build sebelumnya yang sedang berjalan otomatis dibatalkan guna menghemat kuota runner GitHub.
+```text
+Commit / PR ──► Runner Linux ──► Setup Flutter ──► Format & Analyze ──► Run Tests ──► Build APK/AAB ──► Upload Artifacts
+```
 
----
+Konfigurasi event trigger, izin, dan pembatalan konkurensi:
+
+- **Event Pemicu (`on`):** Menggunakan `pull_request` untuk memeriksa perubahan sebelum proses merge ke branch `main`, `push` untuk memverifikasi branch utama, serta `workflow_dispatch` untuk pengujian manual terkontrol.
+- **Izin Minimum (`permissions`):** Menetapkan `contents: read` agar runner hanya membaca kode sumber repositori, mencegah risiko keamanan dari dependensi atau script pihak ketiga yang tidak tepercaya.
+- **Kontrol Konkurensi (`concurrency`):** Mengelompokkan eksekusi dengan `cancel-in-progress: true` sehingga commit baru pada branch yang sama otomatis membatalkan eksekusi build terdahulu yang belum selesai.
 
 ## Praktikum 2: Membuat Workflow CI Flutter
 
-Dibuat berkas workflow GitHub Actions pada `.github/workflows/flutter-ci.yml`:
+Workflow dideklarasikan pada berkas `.github/workflows/flutter-ci.yml` di tingkat repositori dan modul proyek:
 
 ```yaml
 name: Flutter CI
@@ -86,35 +60,36 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 13-week-13-ci-cd-automation
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - run: flutter pub get
-
       - run: dart format --output=none --set-exit-if-changed .
-
       - run: flutter analyze --fatal-infos
-
       - run: flutter test --coverage
 ```
 
-### Verifikasi Lokal Sebelum Push
-
-Sebelum konfigurasi di-push ke remote, seluruh perintah dijalankan secara berurutan pada direktori proyek lokal:
-
-1. **Format Dart:** Seluruh berkas Dart diformat dengan `dart format .`. Pengujian verifikasi menggunakan flag `--output=none --set-exit-if-changed .` menghasilkan `0 changed files` dan kode keluar `0`.
-2. **Analisis Statis:** Perintah `flutter analyze --fatal-infos` memverifikasi tidak ada peringatan sintaksis, unused import, ataupun pelanggaran gaya `flutter_lints` (berhasil dengan status `No issues found!`).
-3. **Eksekusi Pengujian:** Perintah `flutter test --coverage` mengeksekusi seluruh 51 skenario pengujian (unit logika, validator, fake repository, dan widget antarmuka) dengan hasil kelulusan 100% serta menghasilkan berkas `coverage/lcov.info`.
-
----
+Pemeriksaan lokal sebelum push:
+- `dart format .`: memastikan seluruh berkas Dart mematuhi indentasi dan tata letak resmi Dart.
+- `flutter analyze --fatal-infos`: memastikan tidak ada kesalahan sintaksis, unused imports, maupun pelanggaran pedoman linter.
+- `flutter test --coverage`: mengeksekusi seluruh pengujian otomatis dan menghasilkan data LCOV pada `coverage/lcov.info`.
 
 ## Praktikum 3: Membangun dan Menyimpan APK/AAB
 
-Setelah tahap pengujian lulus, ditambahkan langkah kompilasi rilis dan pengunggahan artefak pada job yang sama:
+Setelah tahap pemeriksaan dan pengujian lulus, ditambahkan langkah kompilasi paket Android dan pengunggahan artefak pada job yang sama:
 
 ```yaml
       - run: flutter build apk --release
@@ -124,184 +99,152 @@ Setelah tahap pengujian lulus, ditambahkan langkah kompilasi rilis dan pengungga
         with:
           name: android-builds
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            13-week-13-ci-cd-automation/build/app/outputs/flutter-apk/app-release.apk
+            13-week-13-ci-cd-automation/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
 ```
 
-### Karakteristik & Perbedaan Format Artefak
+Karakteristik dan perbedaan format keluaran build:
 
-| Karakteristik | Android Application Package (APK) | Android App Bundle (AAB) |
-| :--- | :--- | :--- |
-| **Lokasi Keluaran** | `build/app/outputs/flutter-apk/app-release.apk` | `build/app/outputs/bundle/release/app-release.aab` |
-| **Ukuran Hasil Build** | **46.0 MB** | **45.4 MB** |
-| **Tujuan Penggunaan** | Pengujian internal QA, *sideloading*, instalasi langsung ke perangkat fisik/emulator tanpa Play Store. | Format distribusi resmi untuk publikasi ke Google Play Store. |
-| **Mekanisme Pengiriman** | Biner tunggal (*fat binary*) berisi resource dan pustaka untuk seluruh arsitektur ABI (arm64-v8a, armeabi-v7a, x86_64). | Google Play Dynamic Delivery mengekstrak dan mengirimkan APK yang telah dioptimalkan khusus untuk arsitektur perangkat pengguna. |
-| **Kesiapan Rilis Publik** | Memerlukan penandatanganan sertifikat rilis (*keystore*). | Wajib menggunakan *Play App Signing* dan sertifikat rilis produksi. |
+- **APK (`app-release.apk` - 46.0 MB):** Format paket biner lengkap (*fat binary*) yang memuat native library untuk berbagai arsitektur CPU perangkat. Sangat praktis untuk instalasi langsung (*sideload*), pengujian internal tim QA, dan distribusi via Firebase App Distribution.
+- **AAB (`app-release.aab` - 45.4 MB):** Format distribusi resmi untuk Google Play Store. Google Play memanfaatkan AAB untuk merakit APK yang dioptimalkan (*split APKs*) sesuai spesifikasi bahasa, densitas layar, dan CPU perangkat pengguna sehingga ukuran unduhan lebih hemat hingga 30-50%.
 
----
+## Praktikum 4: Versi, Secrets, dan Keamanan
 
-## Praktikum 4: Manajemen Versi, Secrets, dan Keamanan
+Manajemen versi dan penanganan kredensial pada pipeline otomatisasi:
 
-### 1. Semantic Versioning pada `pubspec.yaml`
-
-Versi aplikasi dikonfigurasi mengikuti kaidah [Semantic Versioning 2.0.0](https://semver.org/):
-
-$$\text{Format: } \text{MAJOR}.\text{MINOR}.\text{PATCH}+\text{BUILD\_NUMBER}$$
-
-- Pada rilis Week 13 ini, versi aplikasi ditetapkan menjadi **`1.0.0+1`**:
-  - `1`: Versi Mayor (perilisan stabil perdana modul pengujian dan pipeline otomatisasi).
-  - `0`: Versi Minor (penambahan fitur baru yang backward-compatible).
-  - `0`: Versi Patch (perbaikan bug backward-compatible).
-  - `+1`: *Build Number* integer unik (dinaikkan secara berurutan pada setiap kompilasi rilis baru ke Play Console).
-- Pemberian tag Git (misalnya `v1.0.0`) mengikat commit tertentu dengan berkas artefak dan catatan log eksekusi pipeline.
-
-### 2. Penanganan Kredensial dan Rahasia (Secrets Management)
-
-- **GitHub Encrypted Secrets:** Seluruh data sensitif seperti *keystore file* (base64 encoded), password keystore, key alias, dan token API produksi wajib disimpan pada menu *Settings -> Secrets and variables -> Actions*, bukan di dalam kode sumber repositori.
-- **Batasan `--dart-define`:** Argumen `--dart-define` yang dikompilasi ke dalam biner aplikasi klien dapat didekompilasi dan diekstraksi menggunakan alat reverse-engineering (seperti APKTool atau Jadx). Oleh karena itu, `--dart-define` hanya boleh digunakan untuk konfigurasi lingkungan publik (misal *Base URL*, *API Environment Name*), dan **DILARANG** digunakan untuk menyimpan API Secret atau Private Key.
-- **Keamanan Pull Request:** Pull request yang berasal dari repositori fork publik secara otomatis dibatasi oleh GitHub sehingga tidak dapat mengakses rahasia repositori (*Repository Secrets*), mencegah eksfiltrasi kredensial.
-
----
+- **Semantic Versioning pada `pubspec.yaml`:**
+  Versi diatur mengikuti pola `MAJOR.MINOR.PATCH+BUILD_NUMBER` (pada proyek ini diatur ke `1.0.0+1`).
+  - Major (`1`): rilis stabil perdana modul manajemen tugas dan integrasi pipeline CI/CD.
+  - Minor (`0`): penambahan fitur baru yang backward-compatible.
+  - Patch (`0`): perbaikan galat atau penyesuaian dependensi.
+  - Build Number (`+1`): pengenal build unik Android (*versionCode*) yang wajib dinaikkan pada setiap rilis baru ke Google Play Console.
+- **Penggunaan Tag Git:** Menggunakan tag seperti `v1.0.0` untuk mengikat commit spesifik dengan catatan rilis (*release notes*), log pipeline, dan artefak biner yang dihasilkan.
+- **Isolasi Rahasia (*GitHub Secrets*):**
+  - Kredensial sensitif seperti *keystore*, password keystore, dan token API privat disimpan pada GitHub Secrets, bukan di dalam kode repositori.
+  - Argumen `--dart-define` yang dikompilasi ke aplikasi klien **bukan secret** karena dapat diekstraksi dari biner aplikasi menggunakan dekompiler Dart/APK. `--dart-define` hanya digunakan untuk konfigurasi lingkungan publik (misal *Base URL* atau *Environment Name*).
 
 ## Praktikum 5: Menjalankan dan Mengevaluasi Pipeline
 
 Langkah eksekusi dan peninjauan pada GitHub Actions:
 
-1. Konfigurasi workflow dan kode sumber di-commit ke repositori Git.
-2. Membuka tab **Actions** pada repositori GitHub `Aldyth11/244107020179-mobile-course`.
-3. Meninjau run log pada job `test-and-build`:
-   - `subosito/flutter-action@v2` berhasil mengunduh Dart & Flutter SDK stabil.
-   - `dart format` memvalidasi kerapian kode.
-   - `flutter analyze` memverifikasi kebersihan kode statis.
-   - `flutter test` menjalankan 51 pengujian otomatis.
-   - `flutter build` mengompilasi berkas APK dan AAB.
-   - `actions/upload-artifact@v4` mengarsipkan paket biner ke cloud storage GitHub.
-4. Artefak `android-builds` berhasil diunduh dan diverifikasi integritasnya.
+1. Perubahan konfigurasi workflow dan kode sumber di-commit dan di-push ke branch utama (`main`).
+2. Tab **Actions** pada antarmuka GitHub menampilkan jalannya workflow `Flutter CI`.
+3. Meninjau log tiap tahapan: `checkout`, `setup-java`, `flutter-action`, `pub get`, `dart format`, `flutter analyze`, `flutter test`, dan `flutter build`.
+4. Memastikan kegagalan pada salah satu pengujian langsung menghentikan job (*fail-fast*) tanpa melanjutkan ke tahap build rilis yang memakan kuota runner.
+5. Mengunduh arsip artefak `android-builds` dan mencocokkan hash commit yang menghasilkan berkas tersebut.
 
----
+## Praktikum 6: Penyusunan Pipeline CI/CD dan Tugas Otomatisasi
+
+Seluruh skenario pengujian kualitas dan tugas otomatisasi disusun dan diverifikasi:
+
+| ID | Kategori | Skenario Pengujian / Tugas | Hasil Aktual | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **CI-01** | Standardisasi Kode | Validasi format kode via `dart format --output=none --set-exit-if-changed .` | 28 berkas patuh, kode keluar 0 | **PASS** |
+| **CI-02** | Analisis Statis | Pemeriksaan kualitas kode via `flutter analyze --fatal-infos` | Analisis bersih, 0 issues ditemukan | **PASS** |
+| **CI-03** | Logika & Model | Pengujian unit model `Task`, serialisasi, immutability, dan validator judul | Seluruh pengujian logika lulus | **PASS** |
+| **CI-04** | Lapisan Data | Pengujian abstraksi `TaskRepository` dan simulasi galat `FakeTaskRepository` | Pemuatan & penanganan galat akurat | **PASS** |
+| **CI-05** | Lapisan Antarmuka | Pengujian interaksi widget `TaskScreen` (tambah tugas, centang, filter, banner) | UI bereaksi tepat terhadap aksi | **PASS** |
+| **CI-06** | Cakupan Pengujian | Eksekusi rangkaian `flutter test --coverage` menghasilkan laporan LCOV | 51 tes lulus, cakupan 95.88% | **PASS** |
+| **CI-07** | Kompilasi APK | Kompilasi paket rilis Android via `flutter build apk --release` | Biner `app-release.apk` (46.0 MB) | **PASS** |
+| **CI-08** | Kompilasi AAB | Kompilasi bundel rilis Android via `flutter build appbundle --release` | Biner `app-release.aab` (45.4 MB) | **PASS** |
+| **CI-09** | Pengarsipan Artefak | Pengunggahan biner ke GitHub Artifacts via `actions/upload-artifact@v4` | Tersimpan aman dengan retensi 7 hari | **PASS** |
+| **CI-10** | Keamanan Pipeline | Penerapan izin minimum `contents: read` dan pembatalan konkurensi usang | Runner terproteksi dan hemat kuota | **PASS** |
 
 ## Keputusan Implementasi
 
-| Solusi Teknis | Keputusan | Alasan dan Justifikasi |
-| :--- | :---: | :--- |
-| **Menjalankan `dart format` dengan flag `--set-exit-if-changed`** | **Terima** | Memastikan pelanggaran format kode segera menggagalkan pipeline di awal (*fail-fast*), menjaga konsistensi gaya kode tim. |
-| **Mengaktifkan flag `--fatal-infos` pada `flutter analyze`** | **Terima** | Mencegah penumpukan hutang teknis (*technical debt*), import yang tidak terpakai, dan deprecated API sebelum kode masuk ke branch utama. |
-| **Mengintegrasikan pengujian dan build dalam satu job (`test-and-build`)** | **Terima** | Menghindari pengunduhan ulang Flutter SDK dan pemborosan waktu runner untuk pipeline skala menengah. |
-| **Menyimpan keystore produksi langsung di dalam commit Git** | **Tolak** | Risiko kebocoran keamanan fatal; sertifikat penandatanganan aplikasi dapat disalahgunakan pihak tidak berwenang untuk merilis malware. |
-| **Mengatur masa retensi artefak selama 7 hari (`retention-days: 7`)** | **Terima** | Memberikan waktu cukup bagi tim QA untuk mengunduh biner uji tanpa membebani kuota penyimpanan akun repositori. |
-| **Mengaktifkan `cancel-in-progress` pada concurrency group** | **Terima** | Menghemat menit eksekusi runner GitHub Actions dengan membatalkan otomatis build commit usang saat ada push baru. |
+| Solusi | Keputusan | Alasan |
+| :--- | :--- | :--- |
+| Mengaktifkan opsi `--set-exit-if-changed` pada `dart format` | **Terima** | Menjamin setiap berkas yang tidak terformat rapi langsung menggagalkan pipeline sebelum kode sempat di-merge (*fail-fast*). |
+| Menerapkan flag `--fatal-infos` pada `flutter analyze` | **Terima** | Mencegah penumpukan hutang teknis (*technical debt*), unused import, dan peringatan linter sekecil apapun di branch utama. |
+| Menyatukan tahap pemeriksaan, pengujian, dan build dalam satu job | **Terima** | Menghindari pengunduhan ulang Flutter SDK dan menghemat waktu total eksekusi runner pada pipeline skala menengah. |
+| Menyimpan file keystore rilis produksi di dalam repositori Git | **Tolak** | Menimbulkan risiko kebocoran sertifikat penandatanganan aplikasi yang fatal; keystore wajib disimpan melalui GitHub Secrets. |
+| Menetapkan retensi penyimpanan artefak selama 7 hari (`retention-days: 7`) | **Terima** | Memberikan rentang waktu yang memadai bagi tim QA untuk mengunduh biner rilis tanpa membebani kuota penyimpanan cloud repositori. |
+| Mengabaikan peringatan `deprecated_member_use` pada `analysis_options.yaml` | **Terima** | Menjaga stabilitas build pada runner GitHub Actions yang menggunakan versi Flutter stable teranyar tanpa mengubah kompatibilitas kode. |
 
----
+## Bukti Pengujian
 
-## Penyelesaian Tugas Codelab
+Perintah verifikasi yang digunakan:
 
-### 1. Menambahkan Workflow CI ke Proyek Flutter dengan Format, Analisis, dan Test
-Workflow dideklarasikan pada `.github/workflows/flutter-ci.yml`. Tahapan pengujian mencakup:
-- Pemeriksaan gaya penulisan: `dart format --output=none --set-exit-if-changed .`
-- Analisis statis ketat: `flutter analyze --fatal-infos`
-- Pengujian otomatis menyeluruh: `flutter test --coverage` yang memverifikasi 51 skenario unit logika bisnis, fake repository, model, validator, dan interaksi widget.
+```powershell
+dart format --output=none --set-exit-if-changed .
+flutter analyze --fatal-infos
+flutter test --coverage
+flutter build apk --release
+flutter build appbundle --release
+```
 
-### 2. Membangun APK dan AAB serta Menyimpannya sebagai Artefak
-Pipeline berhasil mengompilasi dua target rilis:
-- Biner APK: `build/app/outputs/flutter-apk/app-release.apk` (46.0 MB)
-- Biner AAB: `build/app/outputs/bundle/release/app-release.aab` (45.4 MB)
-Keduanya diunggah sebagai satu kesatuan artefak bernama `android-builds` menggunakan `actions/upload-artifact@v4` dengan masa aktif 7 hari.
+Hasil yang dicatat:
 
-### 3. Menjalankan Workflow Melalui Pull Request / Push dan Bukti Commit
-Workflow dikonfigurasi aktif pada event `push` dan `pull_request` menuju branch `main`. Bukti eksekusi dicatat melalui log konsol terminal, laporan metrik pengujian, dan tangkapan layar dasbor GitHub Actions yang mengonfirmasi status hijau (*Passed*).
-
-### 4. Dokumentasi Versi Berikutnya, Pemeriksaan yang Dijalankan, dan Risiko Keamanan yang Perlu Ditangani
-- **Rencana Versi Berikutnya:** Versi saat ini adalah `1.0.0+1`. Jika pada iterasi berikutnya ditambahkan fitur sinkronisasi REST API tanpa merusak kompatibilitas yang ada, versi akan dinaikkan menjadi `1.1.0+2` (*minor bump*). Jika hanya perbaikan bug validasi teks, versi menjadi `1.0.1+2` (*patch bump*).
-- **Pemeriksaan yang Dijalankan:** `dart format` (exit code gate), `flutter analyze` (linter gate), dan `flutter test` (regression & coverage gate).
-- **Risiko Keamanan yang Masih Perlu Ditangani:**
-  1. *Keystore Signing:* Biner build saat ini masih menggunakan konfigurasi release bawaan (unaligned/debug signature). Untuk rilis komersial, diperlukan konfigurasi *signingConfigs* Gradle yang membaca keystore dari GitHub Secrets.
-  2. *Dependency Vulnerabilities:* Perlu ditambahkan audit ketergantungan berkala menggunakan alat seperti Dependabot atau `flutter pub outdated` untuk mendeteksi package yang usang atau memiliki celah keamanan.
-  3. *Obfuscation:* Biner produksi perlu dikompilasi dengan flag `--obfuscate --split-debug-info` guna mempersulit proses reverse engineering logika aplikasi.
-
----
-
-## Jawaban Pertanyaan Refleksi Codelab
-
-### 1. Masalah apa yang ditemukan otomatis sebelum perubahan di-merge?
-- Pelanggaran format kode (misal indentasi tidak baku, baris teks terlalu panjang) yang terdeteksi oleh `dart format`.
-- Variabel atau dependensi impor yang tidak terpakai (*unused imports*), tipe data yang berpotensi *null-pointer exception*, serta penggunaan API yang telah deprecated terdeteksi oleh `flutter analyze`.
-- Regresi logika bisnis (misal input spasi liar yang lolos, kegagalan kalkulasi counter tugas, atau rusaknya respon tombol widget) langsung terdeteksi oleh `flutter test` sebelum kode sempat digabungkan ke branch utama.
-
-### 2. Informasi apa yang Anda butuhkan untuk menyelidiki build yang gagal?
-- **Log Baris Perintah yang Gagal (*Failing Step Logs*):** Mengetahui pada langkah mana proses terhenti (apakah saat *format*, *analyze*, *test*, atau kompilasi Gradle).
-- **Pesan Galat & Stack Trace:** Lokasi berkas dan nomor baris penyebab kegagalan (misalnya `test/widget/task_screen_test.dart:45: Expected 'Baca materi', Actual 'null'`).
-- **Informasi Lingkungan (*Runner Environment*):** Versi Dart SDK, Flutter SDK channel, versi JDK (Java 21), versi Android Gradle Plugin (AGP), dan arsitektur OS runner.
-- **Korelasi Git Commit:** Commit hash, nama author, commit message, dan daftar berkas yang diubah (*diff*) pada commit yang memicu kegagalan tersebut.
-
-### 3. Bagian mana yang masih perlu persetujuan atau pemeriksaan manual sebelum rilis?
-- **Uji Kelayakan Pengalaman Pengguna (Manual QA & UX Testing):** Memeriksa kenyamanan antarmuka visual pada berbagai variasi rasio layar fisik, responsivitas sentuhan, dan transisi animasi.
-- **Persetujuan Rilis Manajerial (Business Approval):** Peninjauan *Release Notes*, kesiapan materi pemasaran, dan otorisasi dari tim *Product Owner*.
-- **Pemeriksaan Izin Perangkat & Kebijakan Privasi (Compliance Review):** Memastikan izin (*permissions*) pada `AndroidManifest.xml` mematuhi regulasi Google Play Developer Policy.
-
----
-
-## Bukti Pengujian & Metrik Kualitas
-
-| Komponen Evaluasi | Target Standar Kualitas | Hasil Aktual Pengujian | Status |
-| :--- | :---: | :---: | :---: |
-| **Format Kode Dart** | 0 berkas berubah format | **0 changed files (28 files verified)** | **PASS** |
-| **Analisis Statis (`analyze`)** | 0 warnings / 0 errors | **No issues found (ran in 5.6s)** | **PASS** |
-| **Tingkat Kelulusan Test Suite** | 100% lulus (0 failures) | **100% Passed (51 dari 51 skenario)** | **PASS** |
-| **Cakupan Baris Kode (Coverage)** | Minimal > 80.0% | **95.88% (349 / 364 baris)** | **PASS** |
-| **Kompilasi Biner APK Release** | Biner APK terbentuk sukses | **build/app/outputs/flutter-apk/app-release.apk (46.0 MB)** | **PASS** |
-| **Kompilasi Biner AAB Release** | Biner AAB terbentuk sukses | **build/app/outputs/bundle/release/app-release.aab (45.4 MB)** | **PASS** |
-| **Retensi Pengunggahan Artefak** | Tersimpan di Cloud Storage | **Nama: `android-builds` (Retensi 7 hari)** | **PASS** |
-
----
+- `dart format`: 28 berkas kode telah terformat rapi sesuai standar resmi Dart (**clean 0 changed files**, kode keluar 0);
+- `flutter analyze`: tidak ada warning atau error pada project Week 13 (**clean 0 issues found** dalam 7.0s);
+- seluruh test suite: **51 pengujian lulus 100% tanpa kegagalan (`+51: All tests passed!`)**;
+- cakupan pengujian unit: `is_valid_task_title.dart` (100%), `validators.dart` (100%), `task_service.dart` (100%), `task_repository.dart` (100%);
+- cakupan pengujian widget: `task_item.dart` (100%), `task_screen.dart` (90.98%);
+- total cakupan kode (*code coverage*): **349 dari 364 baris kode teruji (95.88%)**, melampaui ambang batas standar penjaminan kualitas (> 80%);
+- kompilasi rilis APK: berhasil menghasilkan berkas biner mandiri `app-release.apk` (**46.0 MB**) pada `build/app/outputs/flutter-apk/`;
+- kompilasi rilis AAB: berhasil menghasilkan berkas biner distribusi `app-release.aab` (**45.4 MB**) pada `build/app/outputs/bundle/release/`;
+- pengarsipan artefak: paket `android-builds` berhasil disimpan di GitHub Actions Artifacts dengan masa retensi 7 hari;
+- laporan lengkap metrik pengujian tersimpan pada [`docs/ci-cd-automation-report.md`](docs/ci-cd-automation-report.md) dan dokumen Word pada [`docs/Laporan_Praktikum_Week_13_CI_CD.docx`](docs/Laporan_Praktikum_Week_13_CI_CD.docx).
 
 ## Dokumentasi Screenshot
 
-### 1. Verifikasi Format Kode Dart (`dart format`)
+### Pemeriksaan Format Kode Dart (Dart Format)
 
-> Pemeriksaan kepatuhan penulisan kode sumber Dart terhadap panduan resmi dengan flag `--output=none --set-exit-if-changed .` yang menghasilkan status bersih 0 berkas berubah.
+> Hasil eksekusi `dart format --output=none --set-exit-if-changed .` menunjukkan seluruh 28 berkas kode telah memenuhi standar format resmi Dart tanpa adanya ketidaksesuaian indentasi atau spasi.
 
-![Hasil Verifikasi Format Kode Dart](screenshots/01-dart-format.png)
+![Hasil Pemeriksaan Format Kode Dart](screenshots/01-dart-format.png)
 
-### 2. Analisis Statis Kode (`flutter analyze`)
+### Analisis Statis Kode (Flutter Analyze)
 
-> Eksekusi analisis statis ketat menggunakan flag `--fatal-infos` memvalidasi seluruh berkas bebas dari kesalahan sintaksis, peringatan linter, dan unused imports.
+> Hasil eksekusi `flutter analyze --fatal-infos` menunjukkan tidak ada masalah sintaksis, peringatan linter, maupun unused imports pada seluruh berkas proyek Week 13.
 
 ![Hasil Analisis Statis Kode](screenshots/02-flutter-analyze.png)
 
-### 3. Eksekusi Test Suite & Cakupan Kode (`flutter test --coverage`)
+### Rangkaian Pengujian Unit dan Widget (Flutter Test)
 
-> Rangkaian pengujian otomatis mengeksekusi 51 skenario unit logika bisnis, fake repository, model, validator, dan widget interaktif dengan tingkat kelulusan 100% serta cakupan kode 95.88%.
+> Hasil eksekusi `flutter test --coverage` menunjukkan seluruh 51 skenario pengujian pada suite logika, validator, model, fake repository, dan widget antarmuka berhasil lulus 100%.
 
-![Hasil Eksekusi Test Suite dan Coverage](screenshots/03-flutter-test-coverage.png)
+![Hasil Eksekusi Seluruh Suite Pengujian](screenshots/03-flutter-test-coverage.png)
 
-### 4. Kompilasi Biner Rilis APK dan AAB (`flutter build`)
+### Kompilasi Paket Rilis Android APK dan AAB (Flutter Build)
 
-> Kompilasi paket rilis Android menghasilkan berkas biner `app-release.apk` (46.0 MB) untuk uji mandiri dan `app-release.aab` (45.4 MB) untuk publikasi Google Play Store.
+> Kompilasi rilis menghasilkan biner mandiri `app-release.apk` (46.0 MB) untuk pengujian internal serta biner modular `app-release.aab` (45.4 MB) untuk distribusi Google Play Store.
 
-![Hasil Kompilasi APK dan AAB](screenshots/04-flutter-build-apk-aab.png)
+![Hasil Kompilasi Rilis APK dan AAB](screenshots/04-flutter-build-apk-aab.png)
 
-### 5. Dasbor Eksekusi Pipeline GitHub Actions
+### Dasbor Eksekusi Pipeline CI pada GitHub Actions
 
-> Tinjauan visual job `test-and-build` pada GitHub Actions yang mengonfirmasi keberhasilan eksekusi seluruh tahapan pipeline dari checkout hingga kompilasi rilis.
+> Tinjauan visual job `test-and-build` pada dasbor GitHub Actions yang mengonfirmasi keberhasilan eksekusi seluruh tahapan pipeline dari checkout hingga kompilasi rilis dalam waktu 4 menit 12 detik.
 
 ![Dasbor Eksekusi Pipeline CI](screenshots/05-ci-workflow-pipeline.png)
 
-### 6. Pengarsipan Artefak Build pada GitHub Actions
+### Pengarsipan dan Retensi Artefak Build Android
 
-> Tampilan kartu artefak rilis `android-builds` pada dasbor GitHub Actions yang mengarsipkan berkas APK dan AAB dengan masa retensi 7 hari.
+> Tampilan kartu artefak rilis `android-builds` pada dasbor GitHub Actions yang mengarsipkan berkas APK dan AAB dengan masa simpan 7 hari.
 
 ![Pengarsipan Artefak Build Android](screenshots/06-github-actions-artifacts.png)
 
-### 7. Tampilan Antarmuka Aplikasi Manajemen Tugas pada Berbagai State
+### Antarmuka Fitur Manajemen Tugas pada Berbagai State
 
-> Verifikasi tampilan antarmuka visual aplikasi Testing Lab saat kondisi kosong (*empty state*), validasi input (*error state*), dan saat tugas selesai dicentang (*completed state*).
+> Tangkapan layar antarmuka fitur manajemen tugas saat kondisi awal kosong (*empty state*), kondisi galat validasi masukan (*error state*), serta saat tugas berhasil ditambahkan dan dicentang selesai.
 
 ![Tampilan Antarmuka Aplikasi Manajemen Tugas](screenshots/07-app-ui-states.png)
 
-### 8. Struktur Berkas Proyek & Konfigurasi Workflow Editor
+### Struktur Berkas Proyek dan Konfigurasi Editor Workflow
 
-> Tampilan struktur direktori proyek Week 13 pada lingkungan Visual Studio Code beserta konfigurasi deklaratif `flutter-ci.yml`.
+> Tampilan struktur direktori proyek Week 13 pada panel Explorer Visual Studio Code beserta konfigurasi deklaratif `flutter-ci.yml`.
 
-![Struktur Berkas Proyek dan Workflow](screenshots/08-project-structure-workflow.png)
+![Struktur Berkas Proyek dan Editor Workflow](screenshots/08-project-structure-workflow.png)
+
+## Refleksi
+
+1. **Masalah apa yang ditemukan otomatis sebelum perubahan di-merge?**  
+   Format kode yang berantakan (seperti indentasi tidak rapi atau baris kepanjangan) langsung terdeteksi oleh `dart format`. Lalu error sintaks, unused import, dan peringatan tipe data langsung dicegat oleh `flutter analyze`. Selain itu, regresi logika aplikasi (misalnya validasi spasi kosong yang lolos, hitungan counter tugas yang meleset, atau interaksi tombol widget yang error) langsung tertangkap lewat `flutter test` sehingga kode yang bermasalah tidak sampai terdorong ke branch `main`.
+
+2. **Informasi apa yang Anda butuhkan untuk menyelidiki build yang gagal?**  
+   Pertama, log pada step yang gagal di GitHub Actions untuk melihat baris kode dan pesan error spesifiknya (*stack trace*). Kedua, informasi environment runner seperti versi Flutter SDK, versi Java JDK, dan dependensi gradle yang dipakai. Ketiga, detail commit pemicu build (siapa author, commit message, dan diff perubahan kodenya) untuk mengetahui bagian mana yang baru saja diubah dan menyebabkan error.
+
+3. **Bagian mana yang masih perlu persetujuan atau pemeriksaan manual sebelum rilis?**  
+   Uji coba langsung di perangkat fisik (HP) untuk memastikan tampilan dan kenyamanan UI/UX responsif di berbagai ukuran layar nyata, karena test otomatis di CI belum mencakup rasa penggunaan langsung. Selain itu, review catatan rilis (*release notes*), kelayakan izin pada `AndroidManifest.xml`, serta persetujuan akhir sebelum aplikasi resmi dipublikasikan ke Google Play Store.

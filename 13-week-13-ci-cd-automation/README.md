@@ -293,3 +293,15 @@ Workflow dikonfigurasi aktif pada event `push` dan `pull_request` menuju branch 
 > Tampilan kartu artefak rilis `android-builds` pada dasbor GitHub Actions yang mengarsipkan berkas APK dan AAB dengan masa retensi 7 hari.
 
 ![Pengarsipan Artefak Build Android](screenshots/06-github-actions-artifacts.png)
+
+### 7. Tampilan Antarmuka Aplikasi Manajemen Tugas pada Berbagai State
+
+> Verifikasi tampilan antarmuka visual aplikasi Testing Lab saat kondisi kosong (*empty state*), validasi input (*error state*), dan saat tugas selesai dicentang (*completed state*).
+
+![Tampilan Antarmuka Aplikasi Manajemen Tugas](screenshots/07-app-ui-states.png)
+
+### 8. Struktur Berkas Proyek & Konfigurasi Workflow Editor
+
+> Tampilan struktur direktori proyek Week 13 pada lingkungan Visual Studio Code beserta konfigurasi deklaratif `flutter-ci.yml`.
+
+![Struktur Berkas Proyek dan Workflow](screenshots/08-project-structure-workflow.png)

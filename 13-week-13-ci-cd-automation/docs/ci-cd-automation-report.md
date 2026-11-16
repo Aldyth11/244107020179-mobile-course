@@ -58,6 +58,14 @@ Seluruh tahapan otomatisasi dirancang menggunakan **GitHub Actions** dengan runn
 ![Pengarsipan Artefak Build Android](../screenshots/06-github-actions-artifacts.png)
 *Gambar 6: Paket artefak rilis `android-builds` tersimpan pada repositori GitHub Actions dengan masa simpan 7 hari dan siap diunduh oleh tim penguji QA.*
 
+### G. Tampilan Antarmuka Aplikasi Manajemen Tugas pada Berbagai Kondisi
+![Tampilan Antarmuka Aplikasi Manajemen Tugas](../screenshots/07-app-ui-states.png)
+*Gambar 7: Verifikasi antarmuka visual aplikasi Testing Lab pada kondisi awal kosong (empty state), kondisi peringatan galat input, serta tugas berhasil dicentang.*
+
+### H. Struktur Direktori Proyek dan Editor Visual Studio Code
+![Struktur Direktori Proyek dan Workflow](../screenshots/08-project-structure-workflow.png)
+*Gambar 8: Struktur direktori proyek Week 13 pada panel Explorer VS Code beserta konfigurasi deklaratif `flutter-ci.yml`.*
+
 ---
 
 ## 3. Spesifikasi Arsitektur Workflow CI/CD

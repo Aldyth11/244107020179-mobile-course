@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Melarang seluruh lalu lintas data tidak terenkripsi (cleartext HTTP) secara global -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <!-- Hanya mempercayai CA sertifikat resmi sistem operasi Android -->
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Konfigurasi keamanan domain API backend -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">polinema.ac.id</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
